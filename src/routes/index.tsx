@@ -1,3 +1,4 @@
+import { LocationButton } from "#components/location-button";
 import { AddressSearch } from "#components/address-search";
 import { CityMap } from "#components/city-map";
 import type { Focus } from "#components/city-map";
@@ -41,7 +42,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "cn";
 import type { CSSProperties, ReactNode } from "react";
 import { useAtom } from "jotai";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 /** a feed that couldn't load */
 const offline = <T,>(data: T): Snapshot<T> => ({ data, updatedAt: 0, failing: true });
@@ -112,6 +113,8 @@ function Dashboard() {
 
   const [visible, setVisible] = useAtom(visibleLayersAtom);
   const [focus, setFocus] = useState<Focus | null>(null);
+  const [position, setPosition] = useState<LonLat | null>(null);
+  const centerPosition = useCallback((point: LonLat) => setFocus({ ...point, zoom: 17 }), []);
   const [pin, setPin] = useState<LonLat | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [systemTab, setSystemTab] = useState<SystemTab>("ov");
@@ -253,6 +256,7 @@ function Dashboard() {
         visible={visible}
         focus={focus}
         pin={pin}
+        position={position}
         selectedId={selectedId}
         onSelectIncident={pickOnMap}
         layout={isDesktop ? "desktop" : "mobile"}
@@ -261,7 +265,16 @@ function Dashboard() {
 
       <TopBar
         threeD={threeD}
-        search={<AddressSearch onSelect={showAddress} onClear={() => setPin(null)} />}
+        search={
+          <div className="flex items-center gap-1.5">
+            <AddressSearch
+              className="min-w-0 flex-1"
+              onSelect={showAddress}
+              onClear={() => setPin(null)}
+            />
+            <LocationButton onPosition={setPosition} onCenter={centerPosition} />
+          </div>
+        }
         toggle={() => setThreeD((value) => !value)}
         // above the panels, so the search results open over them
         className="absolute inset-x-2 top-2 z-10 materialize lg:inset-x-3 lg:top-3"

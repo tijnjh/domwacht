@@ -97,6 +97,7 @@ interface CityMapProps {
   focus: Focus | null;
   /** the address that was searched for, marked on the map */
   pin: LonLat | null;
+  position: LonLat | null;
   selectedId: string | null;
   onSelectIncident: (id: string | null) => void;
   /** which panels cover the map, so its center is the middle of what you can see */
@@ -162,6 +163,7 @@ export function CityMap({
   visible,
   focus,
   pin,
+  position,
   selectedId,
   onSelectIncident,
   layout,
@@ -510,33 +512,8 @@ export function CityMap({
     }
   }, [map, focus]);
 
-  // a dom marker, so it sits above every layer and the 3d buildings
-  useEffect(() => {
-    if (!map || !pin) {
-      return undefined;
-    }
-
-    let marker: Marker | undefined;
-    let cancelled = false;
-
-    async function place(at: LonLat, on: MapLibre) {
-      const { Marker: MapMarker } = await import("maplibre-gl");
-
-      if (!cancelled) {
-        const element = document.createElement("div");
-        element.className = "search-pin";
-        element.setAttribute("aria-hidden", "true");
-        marker = new MapMarker({ element }).setLngLat([at.lon, at.lat]).addTo(on);
-      }
-    }
-
-    void place(pin, map);
-
-    return () => {
-      cancelled = true;
-      marker?.remove();
-    };
-  }, [map, pin]);
+  useMapPin(map, pin, "search-pin");
+  useMapPin(map, position, "location-pin");
 
   return (
     <div className={cn("bg-void", className)}>
@@ -630,4 +607,44 @@ export function CityMap({
       </div>
     </div>
   );
+}
+
+// DOM markers sit above the 3D buildings and stay mounted between GPS updates.
+function useMapPin(map: MapLibre | undefined, point: LonLat | null, className: string) {
+  const current = useRef<Marker | undefined>(undefined);
+  const latest = useRef(point);
+  const visible = point !== null;
+  useEffect(() => {
+    latest.current = point;
+    if (point) {
+      current.current?.setLngLat([point.lon, point.lat]);
+    }
+  }, [point]);
+  useEffect(() => {
+    if (!map || !visible) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    async function place(on: MapLibre) {
+      const { Marker: MapMarker } = await import("maplibre-gl");
+
+      const at = latest.current;
+      if (!cancelled && at) {
+        const element = document.createElement("div");
+        element.className = className;
+        element.setAttribute("aria-hidden", "true");
+        current.current = new MapMarker({ element }).setLngLat([at.lon, at.lat]).addTo(on);
+      }
+    }
+
+    void place(map);
+
+    return () => {
+      cancelled = true;
+      current.current?.remove();
+      current.current = undefined;
+    };
+  }, [map, visible, className]);
 }

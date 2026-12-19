@@ -15,6 +15,7 @@
   --color-alert: #ff3b5c;
   --color-ok: #7dff7a;
   --color-lime: #c4f542;
+  --color-location: #2681ff;
   --color-rain: #5aa9ff;
   --color-line: #ffffff12;
   --color-white: #ffffff;
@@ -286,5 +287,20 @@ body::after {
     @apply absolute inset-0 rounded-full border border-glow;
     content: "";
     animation: var(--animate-ping-once);
+  }
+}
+
+.location-pin {
+  @apply pointer-events-none size-4 rounded-full border-2 border-white bg-location;
+  box-shadow:
+    0 0 0 5px rgb(59 130 246 / 25%),
+    0 1px 5px #0008;
+
+  &::after {
+    @apply absolute -inset-1 rounded-full border-2 border-rain bg-location/20;
+    content: "";
+    @media (prefers-reduced-motion: no-preference) {
+      animation: ping-once 2s ease-out infinite;
+    }
   }
 }
