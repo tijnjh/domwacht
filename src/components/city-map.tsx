@@ -1,3 +1,4 @@
+import type { PoiPin, PoiPins } from "#lib/poi-pins";
 import type { ModelStatus } from "#lib/utrecht-3d";
 import { useNow } from "#hooks/use-now";
 import {
@@ -116,7 +117,6 @@ const clickableLayers = [
   "places",
   "cameras",
   "webcams",
-  "poi-dots",
 ];
 const radarRefresh = 5 * 60_000;
 
@@ -174,6 +174,10 @@ export function CityMap({
   /** where the motorway stretches are, loaded with the map */
   const trafficShape = useRef<TrafficShape | null>(null);
   const [modelStatus, setModelStatus] = useState<ModelStatus>("loading");
+  /** the shops and other places pinned to their buildings, drawn on `pinCanvas` */
+  const pinCanvas = useRef<HTMLCanvasElement>(null);
+  const pins = useRef<PoiPins | undefined>(undefined);
+  const showPins = useRef(visible.pois);
   const [map, setMap] = useState<MapLibre>();
   const now = useNow();
 
@@ -252,6 +256,13 @@ export function CityMap({
       instance.on("click", (event) => {
         popup?.remove();
         popup = undefined;
+
+        // a pin is drawn over everything, so it goes first. its building stays lit while open
+        const pinned = pins.current?.pinAt(event.point);
+        if (pinned) {
+          popup = pinPopup(pinned, pins.current, () => new MapPopup({ offset: 0 })).addTo(instance);
+          return;
+        }
 
         const [feature] = instance.queryRenderedFeatures(event.point, { layers: clickableLayers });
 
@@ -407,6 +418,8 @@ export function CityMap({
     }
 
     setBasemapLines(map, !visible.luchtfoto);
+    showPins.current = visible.pois;
+    pins.current?.setShown(visible.pois);
   }, [map, visible]);
 
   // the side panels are 20rem wide. on a phone the top bar has the search under it, and the
@@ -437,17 +450,17 @@ export function CityMap({
     }
     let cancelled = false;
     frameDom(map);
-    // Keep live markers visible. Reveal individual points of interest
-    // and their names as the camera moves closer to street level.
-    map.setLayerZoomRange("poi-dots", 17.5, 24);
-    map.setLayerZoomRange("poi-labels", 18, 24);
-    map.setPaintProperty("poi-labels", "text-halo-color", "#031013");
-    map.setPaintProperty("poi-labels", "text-halo-width", 1.3);
     async function addBuildings(instance: MapLibre) {
       try {
-        const { buildings } = await import("#lib/utrecht-3d");
-        if (!cancelled) {
-          instance.addLayer(buildings(instance, setModelStatus), "traffic");
+        const [{ buildings }, { poiPins }] = await Promise.all([
+          import("#lib/utrecht-3d"),
+          import("#lib/poi-pins"),
+        ]);
+        if (!cancelled && pinCanvas.current) {
+          const model = buildings(instance, setModelStatus);
+          instance.addLayer(model, "traffic");
+          pins.current = poiPins(instance, model, pinCanvas.current);
+          pins.current.setShown(showPins.current);
         }
       } catch {
         if (!cancelled) {
@@ -458,6 +471,8 @@ export function CityMap({
     void addBuildings(map);
     return () => {
       cancelled = true;
+      pins.current?.stop();
+      pins.current = undefined;
     };
   }, [map]);
 
@@ -491,6 +506,7 @@ export function CityMap({
         data-ready={map ? "" : undefined}
         className="size-full opacity-0 transition-opacity duration-700 ease-out data-ready:opacity-100"
       />
+      <canvas ref={pinCanvas} className="pointer-events-none absolute inset-0 size-full" />
 
       {map && (
         <fieldset
@@ -548,6 +564,20 @@ export function CityMap({
       )}
     </div>
   );
+}
+
+/**
+ * a pin's name and kind, at its dot over the roof. the building stays lit until it closes.
+ * set as text, the names come from openstreetmap
+ */
+function pinPopup(pin: PoiPin, pins: PoiPins | undefined, create: () => Popup) {
+  const popup = create()
+    .setLngLat([pin.poi.lon, pin.poi.lat])
+    .setOffset([0, -((pins?.rise(pin) ?? 0) + 10)])
+    .setText([pin.poi.name, pin.poi.kind.replaceAll("_", " ")].join(" · "));
+  pins?.select(pin);
+  popup.on("close", () => pins?.select(undefined));
+  return popup;
 }
 
 // DOM markers sit above the 3D buildings and stay mounted between GPS updates.

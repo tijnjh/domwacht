@@ -79,7 +79,7 @@ export const layerGroups = {
   luchtfoto: ["luchtfoto"],
   radar: ["radar"],
   heatmap: ["heatmap"],
-  pois: ["stops", "poi-dots", "poi-labels", "places", "place-labels"],
+  pois: ["stops", "places", "place-labels"],
 } satisfies Record<LayerName, Array<string>>;
 
 /** incidents younger than this pulse on the map */
@@ -469,15 +469,10 @@ const poiCategories = {
   "#a3e635": ["school", "college", "kindergarten"],
 };
 
-const poiClasses = Object.values(poiCategories).flat();
-
-/** the color of a point of interest by its class */
-const poiColor = colorBy(
-  "class",
-  Object.fromEntries(
-    Object.entries(poiCategories).flatMap(([color, classes]) =>
-      classes.map((poiClass) => [poiClass, color]),
-    ),
+/** the color of each kind of point of interest shown, by its class */
+export const poiColors: Record<string, string> = Object.fromEntries(
+  Object.entries(poiCategories).flatMap(([color, classes]) =>
+    classes.map((poiClass) => [poiClass, color]),
   ),
 );
 
@@ -500,39 +495,6 @@ function addPoiLayers(map: MapLibre) {
       "circle-opacity": ["interpolate", ["linear"], ["zoom"], 11, 0.25, 15, 0.5],
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 0.8, 15, 2.5],
     },
-  });
-
-  // openfreemap's tiles have them from zoom 14. there are hundreds, so they stay small dots
-  map.addLayer({
-    id: "poi-dots",
-    type: "circle",
-    source: "openmaptiles",
-    "source-layer": "poi",
-    minzoom: 14,
-    filter: ["in", ["get", "class"], ["literal", poiClasses]],
-    paint: {
-      "circle-color": poiColor,
-      "circle-opacity": 0.85,
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 14, 2, 17, 4],
-    },
-  });
-
-  map.addLayer({
-    id: "poi-labels",
-    type: "symbol",
-    source: "openmaptiles",
-    "source-layer": "poi",
-    minzoom: 16,
-    filter: ["in", ["get", "class"], ["literal", poiClasses]],
-    layout: {
-      "text-field": ["get", "name"],
-      "text-font": font,
-      "text-size": 9,
-      "text-anchor": "left",
-      "text-offset": [0.8, 0],
-      "text-optional": true,
-    },
-    paint: { "text-color": poiColor, "text-opacity": 0.75 },
   });
 
   map.addLayer({
